@@ -11,7 +11,9 @@ PhD-level operations research in your browser — queuing theory, inventory opti
 
 Arena costs $5,000/year. AnyLogic costs $7,000/year. Sim2Sim is free to use and has an optional one-time **Pro** ($49) or **Team** ($249) upgrade for Excel/PDF export, unlimited AI explanations, advanced inventory models, and commercial-use rights. See [Pricing](static/pricing.html) and [LAUNCH.md](LAUNCH.md) for deployment.
 
-![Sim2Sim Screenshot](docs/screenshot.png)
+## Why it exists
+
+Industry-standard simulation tools (Arena, AnyLogic, ProModel) are powerful but expensive, vendor-locked, and built around drag-and-drop interfaces that hide the underlying math. Sim2Sim aims at a different gap: a calculator-grade OR platform where the **formulas are visible** (KaTeX-rendered), the **simulator is auditable** (≈190 lines of pure Python), and the **results can be verified** (every queuing endpoint includes a numeric Little's Law check, and Monte Carlo replications are bracketed with 95% t-CIs). It is intended as a teaching, prototyping, and verification tool — not a replacement for full enterprise simulation suites.
 
 ---
 
@@ -76,6 +78,22 @@ Every result is explained by Claude Haiku. The AI:
 - Gives 2–3 specific, actionable recommendations
 - Cross-references results across models
 
+> **Caveat (read this before showing it to a customer).** The numbers are computed by the deterministic Python solvers in `src/models/`, *not* by the LLM. The LLM only writes the explanation. Like any LLM, it can occasionally restate a formula imprecisely or over-/under-state a recommendation. Treat AI text as a study aid that points you at the right textbook chapter — always cross-check against the raw numeric output. If `ANTHROPIC_API_KEY` is unset the app still works; AI explanations are simply disabled.
+
+---
+
+## Worked example — verifying the solver against simulation
+
+The most important property of an OR tool is that its analytical numbers and its simulator agree. The repository tests this directly: `tests/test_simulation_vs_analytical.py` runs the Monte-Carlo engine on M/M/1 and M/M/c at moderate utilisation and asserts the empirical `W_q` lies within the 95% confidence interval of the closed-form prediction.
+
+```bash
+pytest tests/test_simulation_vs_analytical.py -v          # 8 cross-validation tests
+pytest tests/test_optimization.py -v                      # 12 LP / CPM tests
+python -m examples.queue_design_walkthrough               # narrated end-to-end demo
+```
+
+The `examples/queue_design_walkthrough.py` script is the recommended demo to show a hiring manager: it sizes an M/M/c call centre against a P(wait) target, computes the analytical mean wait, then validates that number against a 15-replication Monte-Carlo simulation — all in ~60 lines of Python.
+
 ---
 
 ## Tech Stack
@@ -87,7 +105,7 @@ Every result is explained by Claude Haiku. The AI:
 | AI | Anthropic Claude Haiku |
 | Frontend | Vanilla JS, Chart.js 4, KaTeX (LaTeX formulas) |
 | Security | slowapi rate limiting, CSP headers, input validation |
-| Tests | pytest — 57 tests, 100% passing |
+| Tests | pytest — 131 tests, 100% passing (includes sim-vs-analytical cross-validation) |
 | Deploy | Replit |
 
 ---
@@ -154,7 +172,8 @@ sim2sim/
 │       ├── app.js             # All model handlers + builders
 │       ├── charts.js          # Chart.js wrappers
 │       └── api.js             # Fetch wrapper
-└── tests/                     # 57 unit + integration tests
+├── examples/                  # Narrated runnable demos (call-centre sizing, …)
+└── tests/                     # 131 unit + integration tests
 ```
 
 ---
@@ -164,8 +183,11 @@ sim2sim/
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `ANTHROPIC_API_KEY` | No | Enables AI insights (Claude Haiku) |
-| `RATE_LIMIT_PER_MINUTE` | No | Default: 20/min per IP |
-| `ENVIRONMENT` | No | `development` or `production` |
+| `RATE_LIMIT_PER_MINUTE` | No | Default: 60/min per IP |
+| `ENVIRONMENT` | No | `development` or `production` (production requires `ALLOWED_ORIGIN`) |
+| `ALLOWED_ORIGIN` | When `ENVIRONMENT=production` | Comma-separated list of allowed CORS origins |
+
+See [`.env.example`](.env.example) for the full list (billing, Stripe, Resend).
 
 ---
 
